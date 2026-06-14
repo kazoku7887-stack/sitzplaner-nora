@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sitzplaner · Konfirmation Nora</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; background: #eceae5; color: #1c1c1a; overflow: hidden; }
+  .topbar { position: fixed; top: 0; left: 0; right: 0; min-height: 54px; background: #2E5E4E; color: #fff;
+            display: flex; align-items: center; gap: 7px; padding: 6px 14px; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,.15); flex-wrap: wrap; }
+  .topbar h1 { font-size: 15px; font-weight: 700; margin-right: auto; white-space: nowrap; }
+  .btn { background: rgba(255,255,255,.14); color: #fff; border: none; border-radius: 8px;
+         padding: 8px 11px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: rgba(255,255,255,.26); }
+  .btn.add { background: rgba(255,255,255,.22); }
+  .btn.pooltgl.on { background: #fff; color: #2E5E4E; }
+  .hint { position: fixed; top: 54px; left: 0; right: 0; background: #f7f4ee; border-bottom: 1px solid #e0ddd5;
+          font-size: 12px; color: #777; padding: 7px 14px; z-index: 90; }
+  .stage-wrap { position: fixed; top: 86px; left: 0; right: 0; bottom: 0; overflow: auto; -webkit-overflow-scrolling: touch; transition: right .2s; }
+  body.pool-open .stage-wrap { right: 230px; }
+  #canvas { position: absolute; top: 0; left: 0; width: 2400px; height: 1700px; }
+
+  .table { position: absolute; width: 236px; background: #fff; border-radius: 14px;
+           box-shadow: 0 3px 10px rgba(0,0,0,.10); border: 2px solid #d8d4cb; }
+  .table.kids  { border-color: #4A90C4; }
+  .table.amber { border-color: #D4A017; }
+  .table.teal  { border-color: #2E7D55; }
+  .t-head { display: flex; align-items: center; gap: 5px; padding: 9px 10px; cursor: grab;
+            border-radius: 12px 12px 0 0; touch-action: none; user-select: none; }
+  .table.kids  .t-head { background: #DDEEFF; }
+  .table.gray  .t-head { background: #F1F0ED; }
+  .table.amber .t-head { background: #FFF6E0; }
+  .table.teal  .t-head { background: #E5F5EC; }
+  .t-title { font-size: 13px; font-weight: 700; flex: 1; outline: none; min-width: 0; }
+  .seatbox { display: flex; align-items: center; gap: 3px; background: #fff; border-radius: 10px; padding: 2px 6px; font-size: 11px; font-weight: 700; color: #555; }
+  .seatbox.over { background: #e53935; color: #fff; }
+  .seatbox .cap { width: 30px; border: 1px solid #d9d5cc; border-radius: 6px; font-size: 12px; font-weight: 700;
+                  text-align: center; padding: 2px 0; -moz-appearance: textfield; }
+  .seatbox.over .cap { border-color: #fff; }
+  .seatbox .cap::-webkit-outer-spin-button, .seatbox .cap::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .t-del { cursor: pointer; font-size: 14px; color: #b0aca3; padding: 0 1px; }
+  .t-del:hover { color: #e53935; }
+  .t-body { padding: 8px; display: flex; flex-direction: column; gap: 5px; min-height: 44px; }
+  .t-body.drop { background: #eef6ff; outline: 2px dashed #4A90C4; outline-offset: -4px; border-radius: 8px; }
+
+  .chip { background: #f3f1ec; border: 1px solid #e2ded4; border-radius: 8px; padding: 7px 10px;
+          font-size: 13px; cursor: grab; touch-action: none; user-select: none; display: flex; align-items: center; gap: 6px; }
+  .chip.star { background: #FFF2CC; border-color: #E8C457; font-weight: 700; }
+  .chip.opt  { font-style: italic; color: #888; background: #f0f0f0; }
+  .chip.neu  { background: #E5F5EC; border-color: #A6D9BC; }
+  .chip .tag { font-size: 10px; color: #999; margin-left: auto; }
+  .chip-del { font-size: 12px; color: #bbb; cursor: pointer; margin-left: auto; padding: 0 2px; line-height: 1; }
+  .chip-del:hover { color: #e53935; }
+  .ghost { position: fixed; z-index: 999; pointer-events: none; opacity: .92; box-shadow: 0 8px 20px rgba(0,0,0,.25); transform: rotate(-2deg); }
+  .add-name { display: flex; gap: 6px; padding: 8px; }
+  .add-name input { flex: 1; border: 1px solid #ddd; border-radius: 7px; padding: 6px 8px; font-size: 13px; min-width: 0; }
+  .add-name button { border: none; background: #2E5E4E; color: #fff; border-radius: 7px; padding: 6px 11px; font-weight: 700; cursor: pointer; }
+
+  /* Pool-Panel */
+  .pool-panel { position: fixed; top: 86px; right: 0; bottom: 0; width: 230px; background: #fff;
+                border-left: 1px solid #ddd; display: flex; flex-direction: column; z-index: 80;
+                transform: translateX(100%); transition: transform .2s; box-shadow: -2px 0 8px rgba(0,0,0,.06); }
+  body.pool-open .pool-panel { transform: none; }
+  .pool-head { padding: 11px 12px; font-size: 13px; font-weight: 700; background: #FFF6E0; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 6px; }
+  .pool-head .pc { background: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; color: #777; }
+  .pool-body { flex: 1; overflow: auto; padding: 9px; display: flex; flex-direction: column; gap: 5px; }
+  .pool-body.drop { background: #fff8ea; outline: 2px dashed #D4A017; outline-offset: -4px; border-radius: 8px; }
+  .pool-empty { color: #bbb; font-size: 12px; text-align: center; padding: 24px 8px; }
+
+  @media print {
+    .topbar, .hint, .pool-panel { display: none; }
+    body.pool-open .stage-wrap { right: 0; }
+    .stage-wrap { position: static; overflow: visible; }
+    #canvas { position: static; }
+    .t-del, .add-name { display: none; }
+  }
+</style>
+</head>
+<body class="pool-open">
+
+<div class="topbar">
+  <h1>🪑 Sitzplaner · Konfirmation Nora</h1>
+  <button class="btn add" onclick="addTable(6)">+ 6er-Tisch</button>
+  <button class="btn add" onclick="addTable(8)">+ 8er-Tisch</button>
+  <button class="btn add" onclick="addCustom()">+ Tisch …</button>
+  <button class="btn pooltgl on" id="pbtn" onclick="togglePool()">Pool</button>
+  <button class="btn" onclick="exportJSON()">Speichern</button>
+  <button class="btn" onclick="document.getElementById('imp').click()">Laden</button>
+  <input type="file" id="imp" accept="application/json" style="display:none" onchange="importJSON(event)">
+  <button class="btn" onclick="allToPool()">Alle in Pool</button>
+  <button class="btn" onclick="window.print()">Drucken</button>
+  <button class="btn" onclick="resetAll()">Reset</button>
+</div>
+
+<div class="hint">Tisch verschieben: <b>Kopfzeile</b> ziehen &nbsp;·&nbsp; Name verschieben: <b>Kachel</b> auf Tisch oder in den <b>Pool</b> ziehen &nbsp;·&nbsp; <b>Plätze</b> frei eintragen &nbsp;·&nbsp; Tischname antippen zum Umbenennen</div>
+
+<div class="stage-wrap"><div id="canvas"></div></div>
+
+<div class="pool-panel">
+  <div class="pool-head">📥 Pool · nicht zugeordnet <span class="pc" id="poolcount">0</span></div>
+  <div class="pool-body t-body" id="poolbody" data-id="pool"></div>
+  <div class="add-name">
+    <input id="poolinput" placeholder="Gast in den Pool…">
+    <button onclick="addName('pool', document.getElementById('poolinput'))">+</button>
+  </div>
+</div>
+
+<script>
+const DEFAULT = {
+  tables: [
+    { id:"t1", name:"Tisch 1", color:"gray", cap:8, x:40,  y:30, members:[] },
+    { id:"t2", name:"Tisch 2", color:"gray", cap:8, x:306, y:30, members:[] },
+    { id:"t3", name:"Tisch 3", color:"gray", cap:8, x:572, y:30, members:[] },
+    { id:"tk", name:"Kindertisch", color:"kids", cap:14, x:306, y:290,
+      members:[ {n:"Nora",k:"star"},{n:"Nori"},{n:"Merle"},{n:"Julian"},{n:"Florenz"},{n:"Jule"},{n:"Anna"},{n:"Ella"},
+                {n:"Lenni"},{n:"Nilo"},{n:"Paul"},{n:"Oli"},{n:"Johann",k:"neu"},{n:"Leander",k:"neu"} ] }
+  ],
+  pool: [
+    {n:"Thomas"},{n:"Rebecca"},{n:"Eva"},{n:"Niko"},{n:"Nicole (24)"},{n:"Götz"},{n:"Ronja"},{n:"Nicole (30)"},
+    {n:"Petra"},{n:"Micha"},{n:"Pascal"},{n:"Geli"},{n:"Sepp"},{n:"Mareike"},{n:"Matze"},{n:"Patrick"},
+    {n:"Sascha"},{n:"Silke"},{n:"Eve"},{n:"Lukas"},{n:"Tina"},{n:"Micha (35)"},{n:"Dirk",k:"neu"},{n:"Andrea",k:"neu"},{n:"Wilfried",k:"opt"}
+  ]
+};
+let state = load();
+function load(){ const c = JSON.parse(JSON.stringify(DEFAULT)); if(!c.pool) c.pool=[]; return c; }
+const canvas = document.getElementById('canvas');
+
+function listOf(id){ return id==='pool' ? state.pool : state.tables.find(t=>t.id===id).members; }
+function removeMember(id, name){ const a=listOf(id); const i=a.findIndex(x=>x.n===name); if(i>=0) a.splice(i,1); }
+
+function render(){
+  canvas.innerHTML = '';
+  state.tables.forEach(t => canvas.appendChild(buildTable(t)));
+  renderPool();
+}
+function renderPool(){
+  const body = document.getElementById('poolbody');
+  body.innerHTML = '';
+  if(state.pool.length === 0){
+    const e = document.createElement('div'); e.className='pool-empty';
+    e.textContent = 'Noch niemand im Pool. Namen hierher ziehen oder unten hinzufügen.';
+    body.appendChild(e);
+  } else {
+    state.pool.forEach(m => body.appendChild(buildChip(m, 'pool')));
+  }
+  document.getElementById('poolcount').textContent = state.pool.length;
+}
+
+function buildTable(t){
+  const el = document.createElement('div');
+  el.className = 'table ' + t.color;
+  el.style.left = t.x + 'px'; el.style.top = t.y + 'px';
+  el.dataset.id = t.id;
+
+  const head = document.createElement('div');
+  head.className = 't-head';
+  const over = t.members.length > t.cap;
+  head.innerHTML = '<span class="t-title" contenteditable>'+t.name+'</span>'
+     + '<span class="seatbox'+(over?' over':'')+'">'+t.members.length+'/<input class="cap" type="number" min="1" value="'+t.cap+'"></span>'
+     + '<span class="t-del" title="Tisch löschen">✕</span>';
+  head.querySelector('.t-title').addEventListener('blur', e => { t.name = e.target.textContent.trim(); });
+  const capInp = head.querySelector('.cap');
+  capInp.addEventListener('change', e => { t.cap = Math.max(1, parseInt(e.target.value)||t.members.length); render(); });
+  capInp.addEventListener('pointerdown', e => e.stopPropagation());
+  head.querySelector('.t-del').addEventListener('click', () => {
+     if(confirm('Tisch "'+t.name+'" löschen? Namen wandern in den Pool.')) deleteTable(t.id); });
+  head.addEventListener('pointerdown', e => startTableDrag(e, t, el));
+  el.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 't-body'; body.dataset.id = t.id;
+  t.members.forEach(m => body.appendChild(buildChip(m, t.id)));
+  el.appendChild(body);
+
+  const add = document.createElement('div');
+  add.className = 'add-name';
+  add.innerHTML = '<input placeholder="Name hinzufügen…"><button>+</button>';
+  const inp = add.querySelector('input');
+  add.querySelector('button').addEventListener('click', () => addName(t.id, inp));
+  inp.addEventListener('keydown', e => { if(e.key==='Enter') addName(t.id, inp); });
+  inp.addEventListener('pointerdown', e => e.stopPropagation());
+  el.appendChild(add);
+  return el;
+}
+
+function buildChip(m, fromId){
+  const c = document.createElement('div');
+  c.className = 'chip' + (m.k==='star'?' star':'') + (m.k==='opt'?' opt':'') + (m.k==='neu'?' neu':'');
+  const tag = m.k==='opt' ? '<span class="tag">opt.</span>' : (m.k==='neu' ? '<span class="tag">neu</span>' : '');
+  const delBtn = fromId==='pool' ? '<span class="chip-del" title="Gast löschen">✕</span>' : '';
+  c.innerHTML = (m.k==='star'?'★ ':'') + m.n + tag + delBtn;
+  c.dataset.name = m.n; c.dataset.from = fromId;
+  if(fromId==='pool'){
+    c.querySelector('.chip-del').addEventListener('pointerdown', e => { e.stopPropagation(); });
+    c.querySelector('.chip-del').addEventListener('click', e => {
+      e.stopPropagation();
+      if(confirm('"'+m.n+'" aus dem Pool löschen?')){
+        state.pool = state.pool.filter(x=>x.n!==m.n); renderPool();
+      }
+    });
+  }
+  c.addEventListener('pointerdown', e => startChipDrag(e, m, fromId, c));
+  return c;
+}
+
+let tDrag = null;
+function startTableDrag(e, t, el){
+  if(e.target.isContentEditable || e.target.classList.contains('t-del') || e.target.classList.contains('cap')) return;
+  e.preventDefault();
+  const r = el.getBoundingClientRect();
+  tDrag = { t, el, dx: e.clientX - r.left, dy: e.clientY - r.top };
+  el.style.opacity = .85; el.style.zIndex = 50;
+}
+let cDrag = null;
+function startChipDrag(e, m, fromId, chipEl){
+  e.preventDefault();
+  const ghost = chipEl.cloneNode(true); ghost.classList.add('ghost');
+  document.body.appendChild(ghost);
+  cDrag = { m, fromId, ghost, w: chipEl.offsetWidth, src: chipEl };
+  chipEl.style.opacity = .3; moveGhost(e);
+}
+function moveGhost(e){ if(!cDrag) return;
+  cDrag.ghost.style.left = (e.clientX - cDrag.w/2) + 'px';
+  cDrag.ghost.style.top  = (e.clientY - 18) + 'px';
+}
+
+document.addEventListener('pointermove', e => {
+  if(tDrag){
+    const wrap = document.querySelector('.stage-wrap');
+    tDrag.t.x = e.clientX - tDrag.dx + wrap.scrollLeft;
+    tDrag.t.y = e.clientY - tDrag.dy - 86 + wrap.scrollTop;
+    tDrag.el.style.left = tDrag.t.x + 'px'; tDrag.el.style.top = tDrag.t.y + 'px';
+  } else if(cDrag){
+    moveGhost(e);
+    document.querySelectorAll('.t-body').forEach(b => b.classList.remove('drop'));
+    const tgt = bodyUnder(e); if(tgt) tgt.classList.add('drop');
+  }
+}, {passive:false});
+
+document.addEventListener('pointerup', e => {
+  if(tDrag){ tDrag.el.style.opacity = 1; tDrag.el.style.zIndex = ''; tDrag = null; }
+  else if(cDrag){
+    const tgt = bodyUnder(e);
+    document.querySelectorAll('.t-body').forEach(b => b.classList.remove('drop'));
+    cDrag.ghost.remove();
+    if(tgt && tgt.dataset.id !== cDrag.fromId){
+      removeMember(cDrag.fromId, cDrag.m.n);
+      listOf(tgt.dataset.id).push(cDrag.m);
+      render();
+    } else if(cDrag.src){ cDrag.src.style.opacity = 1; }
+    cDrag = null;
+  }
+});
+
+function bodyUnder(e){ const el = document.elementFromPoint(e.clientX, e.clientY); return el ? el.closest('.t-body') : null; }
+
+function addName(id, inp){
+  const v = inp.value.trim(); if(!v) return;
+  listOf(id).push({n:v}); inp.value=''; render();
+}
+function addTable(cap){
+  const id = 't'+Date.now();
+  const wrap = document.querySelector('.stage-wrap');
+  state.tables.push({ id, name:"Neuer Tisch ("+cap+" Pl.)", color:"teal", cap,
+     x: 40 + wrap.scrollLeft, y: 40 + wrap.scrollTop, members:[] });
+  render();
+}
+function addCustom(){
+  const v = prompt("Anzahl Sitzplätze für den neuen Tisch?", "10");
+  if(v===null) return;
+  addTable(Math.max(1, parseInt(v)||8));
+}
+function deleteTable(id){
+  const t = state.tables.find(x=>x.id===id);
+  if(t.members.length) state.pool.push(...t.members);
+  state.tables = state.tables.filter(x=>x.id!==id); render();
+}
+function togglePool(){
+  document.body.classList.toggle('pool-open');
+  document.getElementById('pbtn').classList.toggle('on', document.body.classList.contains('pool-open'));
+}
+function allToPool(){
+  const total = state.tables.reduce((a,t)=>a+t.members.length,0);
+  if(total===0){ alert('An den Tischen sitzt niemand.'); return; }
+  if(!confirm('Alle '+total+' zugeordneten Gäste in den Pool verschieben? Die Tische bleiben leer erhalten.')) return;
+  state.tables.forEach(t => { state.pool.push(...t.members); t.members = []; });
+  if(!document.body.classList.contains('pool-open')) togglePool();
+  render();
+}
+function resetAll(){ if(confirm('Auf den Ausgangs-Sitzplan zurücksetzen? Der Pool wird geleert.')){ state = load(); render(); } }
+
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'sitzplan_nora.json'; a.click();
+}
+function importJSON(ev){
+  const f = ev.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = () => { try { state = JSON.parse(r.result); if(!state.pool) state.pool=[]; render(); } catch(e){ alert('Datei konnte nicht gelesen werden.'); } };
+  r.readAsText(f); ev.target.value='';
+}
+render();
+</script>
+</body>
+</html>
